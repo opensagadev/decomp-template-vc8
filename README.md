@@ -40,7 +40,7 @@ make init EXE=/path/to/Game.exe NAME=GAME TITLE="The full name"
 git add -A && git commit -m "Set up GAME"
 ```
 
-`make init` reads which compiler built the game, and downloads it if it is another one than the sample's. It finds the game's functions, names those of the C runtime and the DirectX SDK, writes the hashes that let CI check
+`make init` reads which compiler built the game, and downloads it if it is another one than the sample's. The DirectX SDK is that of August 2007; `DIRECTX=dxsdk-sum2004` or another part of `vc8/setup.py` says it otherwise. It finds the game's functions, names those of the C runtime and the DirectX SDK, writes the hashes that let CI check
 matches without the game, and replaces the sample and this README with your game's. The executable goes into `res/orig/`, which
 Git ignores.
 
