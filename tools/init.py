@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn a fresh copy of the template into the decompilation of one game. Run once, by `make init`.
 
-    tools/init.py EXE NAME [--title TITLE] [--compiler COMPILER]
+    tools/init.py EXE NAME [--title TITLE] [--compiler COMPILER] [--directx PART]
 
 EXE is the original program, as Visual C++ 2005 or 2003 made it. NAME is a short name for the project, such as LIJ1. This
 
@@ -33,7 +33,7 @@ try:
     import pefile  # noqa: E402
 except ModuleNotFoundError:
     sys.exit("init: run `make setup` first, then `. .venv/bin/activate` in this shell")
-from vc8 import compilers  # noqa: E402
+from vc8 import compilers, setup  # noqa: E402
 
 SETTINGS = ROOT / "tools/settings.py"
 SYMBOLS = ROOT / "config/symbols.csv"
@@ -114,7 +114,8 @@ def thunk_table(start, code):
 def source_folder(pe):
     """The folder that most __FILE__ strings start with, or ""."""
     paths = [m[0][:-1].decode() for s in pe.sections if s.Name.rstrip(b"\0") in (b".rdata", b".data") for m in SOURCE.finditer(s.get_data())]
-    paths = [path for path in paths if "microsoft visual studio" not in path.lower() and "\\vctools\\" not in path.lower()]
+    microsoft = ("microsoft visual studio", "\\vctools\\", "\\d3dx9\\")  # of the C runtime and D3DX
+    paths = [path for path in paths if not any(part in path.lower() for part in microsoft)]
     if len(paths) < 2:
         return ""
     drives = {}
@@ -296,6 +297,7 @@ def main():
     parser.add_argument("name")
     parser.add_argument("--title", default="")
     parser.add_argument("--compiler", choices=compilers.COMPILERS)
+    parser.add_argument("--directx", default="dxsdk-aug2007", choices=[part for part in setup.pins() if part.startswith("dxsdk-")])
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z]\w*", args.name):
         fail("NAME may only have letters, digits and _, and starts with a letter")
@@ -315,8 +317,8 @@ def main():
     built_with = args.compiler or compiler_of(pe)
     compiler = compilers.get(built_with)
     print(f"init: {'using' if args.compiler else 'the exe was built with'} {compiler.title}")
-    if subprocess.run([sys.executable, "tools/decomp-tools/vc8/setup.py", str(toolchain), compiler.folder], cwd=ROOT).returncode:
-        fail("the compiler could not be downloaded")
+    if subprocess.run([sys.executable, "tools/decomp-tools/vc8/setup.py", str(toolchain), compiler.folder, args.directx], cwd=ROOT).returncode:
+        fail("the compiler or the DirectX SDK could not be downloaded")
     subprocess.run([sys.executable, "tools/decomp-tools/vc8/casefold.py", str(toolchain), "src"], cwd=ROOT, check=True)
 
     for name in SAMPLE:
@@ -339,7 +341,7 @@ def main():
     dynamic = any(entry.dll.lower() in (b"msvcr80.dll", b"msvcr71.dll") for entry in getattr(pe, "DIRECTORY_ENTRY_IMPORT", ()))
     title = args.title or args.name
     game = {"NAME": args.name, "TITLE": title, "EXE": target.name, "REPOSITORY": repository(), "COMPILER": built_with,
-            "LIBRARIES": ["dxsdk-aug2007"], "CODE": [(thunks[1] or start, end)], "THUNKS": thunks, "DATA": first_data, "BUILT_AT": source_folder(pe),
+            "LIBRARIES": [args.directx], "CODE": [(thunks[1] or start, end)], "THUNKS": thunks, "DATA": first_data, "BUILT_AT": source_folder(pe),
             "CRT": "/MD" if dynamic else "/MT", "SUBSYSTEM": "console" if pe.OPTIONAL_HEADER.Subsystem == 3 else "windows",
             "HELPERS": {}, "IMPORTS": imports}
     save(game)  # the tools read it from here on
